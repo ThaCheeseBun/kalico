@@ -51,16 +51,25 @@ class Fan:
                 % (self.min_power, self.max_power)
             )
 
-        cycle_time = config.getfloat("cycle_time", 0.010, above=0.0)
         hardware_pwm = config.getboolean("hardware_pwm", False)
+        self.dac = config.getboolean("dac", False)
+        if hardware_pwm and self.dac:
+            raise config.error(
+                "hardware_pwm and dac are both set. Remove one!"
+            )
+
+        cycle_time = config.getfloat("cycle_time", 0.010, above=0.0)
         shutdown_speed = config.getfloat(
             "shutdown_speed", default_shutdown_speed, minval=0.0, maxval=1.0
         )
         # Setup pwm object
         ppins = self.printer.lookup_object("pins")
-        self.mcu_fan = ppins.setup_pin("pwm", config.get("pin"))
+        if self.dac:
+            self.mcu_fan = ppins.setup_pin("dac", config.get("pin"))
+        else:
+            self.mcu_fan = ppins.setup_pin("pwm", config.get("pin"))
+            self.mcu_fan.setup_cycle_time(cycle_time, hardware_pwm)
         self.mcu_fan.setup_max_duration(0.0)
-        self.mcu_fan.setup_cycle_time(cycle_time, hardware_pwm)
 
         if hardware_pwm:
             shutdown_power = max(0.0, min(self.max_power, shutdown_speed))
@@ -121,12 +130,18 @@ class Fan:
             self.last_fan_value = 1.0
             self.last_pwm_value = self.max_power
 
-            self.mcu_fan.set_pwm(print_time, self.max_power)
+            if self.dac:
+                self.mcu_fan.set_analog(print_time, self.max_power)
+            else:
+                self.mcu_fan.set_pwm(print_time, self.max_power)
 
             return "delay", self.kick_start_time
         self.last_fan_value = self.last_req_value = value
         self.last_pwm_value = pwm_value
-        self.mcu_fan.set_pwm(print_time, pwm_value)
+        if self.dac:
+            self.mcu_fan.set_analog(print_time, pwm_value)
+        else:
+            self.mcu_fan.set_pwm(print_time, pwm_value)
 
     def set_speed(self, value, print_time=None):
         self.gcrq.send_async_request(value, print_time)

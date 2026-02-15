@@ -106,6 +106,10 @@ config WANT_ADC
     bool
     depends on HAVE_GPIO_ADC
     default y
+config WANT_DAC
+    bool
+    depends on HAVE_GPIO_DAC
+    default y
 config WANT_SPI
     bool
     default y if WANT_GPIO_SPI || WANT_SOFTWARE_SPI
@@ -212,6 +216,9 @@ comment "Microcontroller interfaces"
 config WANT_ADC
     bool "Support hardware ADC (analog to digital)"
     depends on HAVE_GPIO_ADC
+config WANT_DAC
+    bool "Support hardware DAC (digital to analog)"
+    depends on HAVE_GPIO_DAC
 config WANT_GPIO_SPI
     bool "Support hardware SPI communication"
     depends on HAVE_GPIO && HAVE_GPIO_SPI
@@ -346,6 +353,8 @@ config INITIAL_PINS
 config HAVE_GPIO
     bool
 config HAVE_GPIO_ADC
+    bool
+config HAVE_GPIO_DAC
     bool
 config HAVE_GPIO_SPI
     bool

@@ -749,6 +749,84 @@ class MCU_adc:
         if self._callback is not None:
             self._callback(last_read_time, last_value)
 
+class MCU_dac:
+    def __init__(self, mcu, pin_params):
+        self._printer = mcu.get_printer()
+        self._mcu = mcu
+        self._oid = None
+        self._mcu.register_config_callback(self._build_config)
+        self._pin = pin_params["pin"]
+        self._invert = pin_params["invert"]
+        self._start_value = self._shutdown_value = float(self._invert)
+        self._max_duration = 2.0
+        self._last_clock = 0
+        self._dac_max = 0.0
+        self._set_cmd = None
+
+    def get_mcu(self):
+        return self._mcu
+
+    def setup_max_duration(self, max_duration):
+        self._max_duration = max_duration
+
+    def setup_start_value(self, start_value, shutdown_value):
+        if self._invert:
+            start_value = 1.0 - start_value
+            shutdown_value = 1.0 - shutdown_value
+        self._start_value = max(0.0, min(1.0, start_value))
+        self._shutdown_value = max(0.0, min(1.0, shutdown_value))
+
+    def _build_config(self):
+        if self._max_duration and self._start_value != self._shutdown_value:
+            raise pins.error(
+                "Pin with max duration must have start"
+                " value equal to shutdown value"
+            )
+        curtime = self._printer.get_reactor().monotonic()
+        printtime = self._mcu.estimated_print_time(curtime)
+        self._last_clock = self._mcu.print_time_to_clock(printtime + 0.200)
+        mdur_ticks = self._mcu.seconds_to_clock(self._max_duration)
+        if mdur_ticks > MAX_SCHEDULE_TICKS:
+            raise pins.error("Analog pin max duration too large")
+        self._dac_max = self._mcu.get_constant_float("DAC_MAX")
+        self._mcu.request_move_queue_slot()
+        self._oid = self._mcu.create_oid()
+        self._mcu.add_config_cmd(
+            "config_analog_out oid=%d pin=%s value=%d default_value=%d"
+            " max_duration=%d"
+            % (
+                self._oid,
+                self._pin,
+                self._start_value * self._dac_max,
+                self._shutdown_value * self._dac_max,
+                mdur_ticks,
+            )
+        )
+        self._mcu.add_config_cmd(
+            "queue_analog_out oid=%d clock=%d value=%d"
+            % (self._oid, self._last_clock, self._start_value * self._dac_max),
+            on_restart=True,
+        )
+        cmd_queue = self._mcu.alloc_command_queue()
+        self._set_cmd = self._mcu.lookup_command(
+            "queue_analog_out oid=%c clock=%u value=%hu", cq=cmd_queue
+        )
+
+    def set_analog(self, print_time, value):
+        if self._mcu.non_critical_disconnected:
+            raise self._printer.command_error(
+                f"Cannot set pin on disconnected MCU '{self._mcu.get_name()}'"
+            )
+        if self._invert:
+            value = 1.0 - value
+        v = int(max(0.0, min(1.0, value)) * self._dac_max)
+        clock = self._mcu.print_time_to_clock(print_time)
+        self._set_cmd.send(
+            [self._oid, clock, v],
+            minclock=self._last_clock,
+            reqclock=clock,
+        )
+        self._last_clock = clock
 
 ######################################################################
 # Main MCU class
@@ -1282,6 +1360,7 @@ class MCU:
             "digital_out": MCU_digital_out,
             "pwm": MCU_pwm,
             "adc": MCU_adc,
+            "dac": MCU_dac,
         }
         if pin_type not in pcs:
             raise pins.error("pin type %s not supported on mcu" % (pin_type,))

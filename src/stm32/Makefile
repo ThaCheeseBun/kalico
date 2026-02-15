@@ -68,6 +68,9 @@ adc-src-$(CONFIG_MACH_STM32H7) := stm32/stm32h7_adc.c
 adc-src-$(CONFIG_MACH_STM32L4) := stm32/stm32h7_adc.c
 src-$(CONFIG_WANT_ADC) += $(adc-src-y)
 
+dac-src-y := stm32/dac.c
+src-$(CONFIG_WANT_DAC) += $(dac-src-y)
+
 spi-src-y := stm32/spi.c
 spi-src-$(CONFIG_MACH_STM32H7) := stm32/stm32h7_spi.c
 src-$(CONFIG_WANT_GPIO_SPI) += $(spi-src-y)

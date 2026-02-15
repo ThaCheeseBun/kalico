@@ -207,6 +207,7 @@ class PrinterOutputPin:
         ppins = self.printer.lookup_object("pins")
         # Determine pin type
         self.is_pwm = config.getboolean("pwm", False)
+        self.is_dac = config.getboolean("dac", False)
         if self.is_pwm:
             self.mcu_pin = ppins.setup_pin("pwm", config.get("pin"))
             cycle_time = config.getfloat(
@@ -214,6 +215,9 @@ class PrinterOutputPin:
             )
             hardware_pwm = config.getboolean("hardware_pwm", False)
             self.mcu_pin.setup_cycle_time(cycle_time, hardware_pwm)
+            self.scale = config.getfloat("scale", 1.0, above=0.0)
+        elif self.is_dac:
+            self.mcu_pin = ppins.setup_pin("dac", config.get("pin"))
             self.scale = config.getfloat("scale", 1.0, above=0.0)
         else:
             self.mcu_pin = ppins.setup_pin("digital_out", config.get("pin"))
@@ -257,6 +261,8 @@ class PrinterOutputPin:
         self.last_value = value
         if self.is_pwm:
             self.mcu_pin.set_pwm(print_time, value)
+        elif self.is_dac:
+            self.mcu_pin.set_analog(print_time, value)
         else:
             self.mcu_pin.set_digital(print_time, value)
 
@@ -281,7 +287,7 @@ class PrinterOutputPin:
             return
         # Read requested value
         value /= self.scale
-        if not self.is_pwm and value not in [0.0, 1.0]:
+        if not (self.is_pwm or self.is_dac) and value not in [0.0, 1.0]:
             raise gcmd.error("Invalid pin value")
         # Queue requested value
         self.gcrq.queue_gcode_request(value)
